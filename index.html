@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>US Pin Map</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1a1a1a; font-family: sans-serif; }
+  .banner { text-align: center; padding: 1.2rem 0 0.4rem; font-size: 26px; font-weight: 500; color: #ffffff; letter-spacing: 0.04em; }
+  .map-wrap { position: relative; width: 100%; max-width: 960px; margin: 0 auto; }
+  #map-svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center; padding: 0.7rem 1rem 1rem; }
+  .leg-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #ccc; }
+  .leg-dot { width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; border: 1.5px solid rgba(255,255,255,0.25); }
+
+  #tip {
+    position: fixed; background: #111; border: 1px solid #444; border-radius: 8px;
+    padding: 8px 12px; font-size: 13px; color: #fff; pointer-events: none;
+    display: none; z-index: 999; white-space: nowrap;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.4); line-height: 1.6;
+  }
+  #tip .tip-name { font-weight: 600; color: #fff; }
+  #tip .tip-amanda { font-size: 12px; color: #7EC8E3; }
+
+  #rt-tip {
+    display: none; position: fixed; background: #111; border: 1px solid #FF6B35;
+    border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #fff;
+    z-index: 999; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+    max-width: 240px; line-height: 1.8;
+  }
+  #rt-tip .rt-title { font-weight: 600; color: #FF6B35; margin-bottom: 4px; }
+
+  .analysis { max-width: 960px; margin: 0 auto; padding: 1.5rem 1.5rem 2rem; color: #ccc; }
+  .analysis h2 { font-size: 18px; font-weight: 500; color: #fff; margin-bottom: 0.5rem; }
+  .analysis .subtitle { font-size: 13px; color: #999; margin-bottom: 1.2rem; }
+  .stats-row { display: flex; gap: 12px; margin-bottom: 1.4rem; flex-wrap: wrap; }
+  .stat-card { background: #2a2a2a; border-radius: 8px; padding: 0.9rem 1.2rem; flex: 1; min-width: 120px; }
+  .stat-card .label { font-size: 12px; color: #888; margin-bottom: 4px; }
+  .stat-card .value { font-size: 24px; font-weight: 500; color: #fff; }
+  .stat-card .sub { font-size: 11px; color: #666; margin-top: 2px; }
+  .progress-wrap { margin-bottom: 1.4rem; }
+  .progress-label { display: flex; justify-content: space-between; font-size: 12px; color: #888; margin-bottom: 6px; }
+  .progress-bar { height: 10px; background: #333; border-radius: 5px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, #7EC8E3, #FF6B35); border-radius: 5px; }
+  .states-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 0.5rem; }
+  .state-tag { font-size: 11px; padding: 4px 8px; border-radius: 4px; }
+  .state-tag.visited { background: #1a3a4a; color: #7EC8E3; border: 1px solid #2a5a6a; }
+  .state-tag.remaining { background: #2a2a2a; color: #666; border: 1px solid #333; }
+  .section-label { font-size: 13px; font-weight: 500; color: #aaa; margin: 1rem 0 0.5rem; }
+</style>
+</head>
+<body>
+<div class="banner">US Pin Map</div>
+<div id="tip"><div class="tip-name" id="tip-name"></div><div class="tip-amanda" id="tip-amanda"></div></div>
+<div id="rt-tip"><div class="rt-title" id="rt-title"></div><div id="rt-stops"></div></div>
+<div class="map-wrap">
+  <svg id="map-svg" viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+<div class="legend">
+  <div class="leg-item"><div class="leg-dot" style="background:#F5C518;border-color:#B8900A;"></div>Traveled together</div>
+  <div class="leg-item"><div class="leg-dot" style="background:#7EC8E3;border-color:#3A8FAA;"></div>Amanda's travel</div>
+  <div class="leg-item"><div class="leg-dot" style="background:#1A3F72;border-color:#0A1F40;"></div>Cody's travel</div>
+  <div class="leg-item"><div class="leg-dot" style="background:#E03C31;border-color:#8B1A12;"></div>IU Natty</div>
+</div>
+<div class="legend">
+  <div class="leg-item"><div class="leg-dot" style="background:#2a2a2a;border-color:#555;border-radius:2px;width:16px;height:12px;"></div>Amanda visited</div>
+  <div class="leg-item">
+    <svg width="16" height="12" style="flex-shrink:0"><rect width="16" height="12" fill="#2a2a2a" rx="2"/><line x1="0" y1="3" x2="12" y2="15" stroke="#8B1A1A" stroke-width="1" stroke-dasharray="1,4" opacity="0.7"/><line x1="4" y1="-1" x2="16" y2="11" stroke="#8B1A1A" stroke-width="1" stroke-dasharray="1,4" opacity="0.7"/><line x1="-4" y1="7" x2="8" y2="19" stroke="#8B1A1A" stroke-width="1" stroke-dasharray="1,4" opacity="0.7"/></svg>
+    Not yet visited</div>
+</div>
+
+<div class="analysis">
+  <h2>Amanda's State Coverage Analysis</h2>
+  <div class="subtitle">Includes all gold (together), light blue (Amanda's), and road trip states</div>
+  <div class="stats-row">
+    <div class="stat-card"><div class="label">States Visited</div><div class="value" id="visited-count">—</div><div class="sub">of 50 US states</div></div>
+    <div class="stat-card"><div class="label">States Remaining</div><div class="value" id="remaining-count">—</div><div class="sub">left to complete</div></div>
+    <div class="stat-card"><div class="label">Completion</div><div class="value" id="pct">—</div><div class="sub">of all 50 states</div></div>
+  </div>
+  <div class="progress-wrap">
+    <div class="progress-label"><span>Progress to all 50</span><span id="pct-label">—</span></div>
+    <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+  </div>
+  <div class="section-label">✅ States visited</div>
+  <div class="states-grid" id="visited-list"></div>
+  <div class="section-label" style="margin-top:1.2rem;">⬜ States remaining</div>
+  <div class="states-grid" id="remaining-list"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+// amanda: { year, emoji } — only for pins where Amanda has travel data
+const PINS = [
+  // GOLD
+  { n:"Napa Valley, CA",        lat:38.50, lng:-122.27, t:"g", state:"CA", amanda:{ year:2024, emoji:"🍷" } },
+  { n:"Bay Area, CA",           lat:37.77, lng:-122.42, t:"g", state:"CA", amanda:{ year:2024, emoji:"🌉" } },
+  { n:"Carmel-by-the-Sea, CA",  lat:36.55, lng:-121.92, t:"g", state:"CA", amanda:{ year:2024, emoji:"🌊" } },
+  { n:"Mammoth Lakes, CA",      lat:37.65, lng:-118.97, t:"g", state:"CA" },
+  { n:"Las Vegas, NV",          lat:36.17, lng:-115.14, t:"g", state:"NV",  amanda:{ year:2009, emoji:"🎰🥂" } },
+  { n:"San Diego, CA",          lat:32.72, lng:-117.16, t:"g", state:"CA",  amanda:{ year:2010, emoji:"🏝🎡🗻" } },
+  { n:"Phoenix, AZ",            lat:33.45, lng:-112.07, t:"g", state:"AZ",  amanda:{ year:2017, emoji:"🏜" } },
+  { n:"Scottsdale, AZ",         lat:33.49, lng:-111.92, t:"g", state:"AZ",  amanda:{ year:2017, emoji:"🏜" } },
+  { n:"Detroit, MI",            lat:42.33, lng:-83.05,  t:"g", state:"MI",  amanda:{ year:2010, emoji:"🚗" } },
+  { n:"Seattle, WA",            lat:47.61, lng:-122.33, t:"g", state:"WA",  amanda:{ year:2020, emoji:"⛰🌲🌥" } },
+  { n:"Denver, CO",             lat:39.74, lng:-104.98, t:"g", state:"CO" },
+  { n:"Big Sky, MT",            lat:45.28, lng:-111.40, t:"g", state:"MT",  amanda:{ year:2023, emoji:"⛷" } },
+  { n:"Sun Valley, ID",         lat:43.70, lng:-114.35, t:"g", state:"ID",  amanda:{ year:2025, emoji:"⛷️" } },
+  { n:"Laporte, MN",             lat:47.10, lng:-94.59,  t:"g", state:"MN",  amanda:{ year:2020, emoji:"🌲🐟" } },
+  { n:"Chicago, IL",            lat:41.88, lng:-87.63,  t:"g", state:"IL",  amanda:{ year:1998, emoji:"🏙" } },
+  { n:"Indianapolis, IN",       lat:39.77, lng:-86.16,  t:"g", state:"IN",  amanda:{ year:1988, emoji:"🏡" } },
+  { n:"Louisville, KY",         lat:38.25, lng:-85.76,  t:"g", state:"KY",  amanda:{ year:2004, emoji:"🐎" } },
+  { n:"Cincinnati, OH",         lat:39.10, lng:-84.51,  t:"g", state:"OH",  amanda:{ year:2006, emoji:"🎢" } },
+  { n:"Columbus, OH",           lat:39.96, lng:-82.99,  t:"g", state:"OH",  amanda:{ year:2006, emoji:"🎢" } },
+  { n:"Pittsburgh, PA",         lat:40.44, lng:-80.00,  t:"g", state:"PA",  amanda:{ year:2021, emoji:"🏛" } },
+  { n:"South Haven, MI",        lat:42.40, lng:-86.27,  t:"g", state:"MI",  amanda:{ year:2010, emoji:"🚗" } },
+  { n:"St. Louis, MO",          lat:38.63, lng:-90.20,  t:"g", state:"MO",  amanda:{ year:1999, emoji:"🌸🌼" } },
+  { n:"Kansas City, MO",        lat:39.10, lng:-94.58,  t:"g", state:"MO",  amanda:{ year:1999, emoji:"🌸🌼" } },
+  { n:"Springfield, MO",        lat:37.22, lng:-93.29,  t:"g", state:"MO",  amanda:{ year:1999, emoji:"🌸🌼" } },
+  { n:"Nashville, TN",          lat:36.17, lng:-86.78,  t:"g", state:"TN",  amanda:{ year:2007, emoji:"🎤🪕🎹" } },
+  { n:"Blue Ridge, GA",         lat:34.86, lng:-84.32,  t:"g", state:"GA",  amanda:{ year:2025, emoji:"⛰️" } },
+  { n:"Memphis, TN",            lat:35.15, lng:-90.05,  t:"g", state:"TN",  amanda:{ year:2007, emoji:"🎤🪕🎹" } },
+  { n:"Oxford, MS",             lat:34.36, lng:-89.52,  t:"g", state:"MS",  amanda:{ year:2022, emoji:"🏈❤️💙👗" } },
+  { n:"New Orleans, LA",        lat:29.95, lng:-90.07,  t:"g", state:"LA",  amanda:{ year:2010, emoji:"🎺🎷🎭" } },
+  { n:"Austin / Lake Travis, TX", lat:30.27, lng:-97.74,  t:"g", state:"TX",  amanda:{ year:2021, emoji:"🌮" } },
+  { n:"Orlando, FL",            lat:28.54, lng:-81.38,  t:"g", state:"FL",  amanda:{ year:2004, emoji:"🌴🏰🎠🚤" } },
+  { n:"Tampa Bay, FL",          lat:27.95, lng:-82.46,  t:"g", state:"FL",  amanda:{ year:2004, emoji:"🌴" } },
+  { n:"Guadalajara, MX",        lat:20.67, lng:-103.35, t:"g", state:null },
+  { n:"Portsmouth, NH",         lat:43.07, lng:-70.76,  t:"g", state:"NH",  amanda:{ year:2025, emoji:"⛵" } },
+  { n:"Camden, ME",             lat:44.21, lng:-69.06,  t:"g", state:"ME",  amanda:{ year:2025, emoji:"⛰️" } },
+  { n:"Bar Harbor, ME",         lat:44.39, lng:-68.20,  t:"g", state:"ME",  amanda:{ year:2025, emoji:"⛰️" } },
+  { n:"Martha's Vineyard, MA",  lat:41.38, lng:-70.64,  t:"g", state:"MA",  amanda:{ year:2025, emoji:"🍷" } },
+  { n:"Chatham, MA",            lat:41.68, lng:-69.96,  t:"g", state:"MA",  amanda:{ year:2025, emoji:"🦞" } },
+  { n:"Provincetown, MA",       lat:42.05, lng:-70.19,  t:"g", state:"MA",  amanda:{ year:2025, emoji:"🌊" } },
+  { n:"Newport, RI",            lat:41.49, lng:-71.31,  t:"g", state:"RI",  amanda:{ year:2025, emoji:"🏇🏼" } },
+  { n:"New Haven, CT",          lat:41.31, lng:-72.92,  t:"g", state:"CT",  amanda:{ year:2025, emoji:"🍕" } },
+  { n:"New York City, NY",      lat:40.71, lng:-74.01,  t:"g", state:"NY",  amanda:{ year:2010, emoji:"🗽" } },
+  { n:"New York City, NY",      lat:40.72, lng:-74.00,  t:"g", state:"NY",  amanda:{ year:2010, emoji:"🗽" } },
+  { n:"Philadelphia, PA",       lat:39.95, lng:-75.17,  t:"g", state:"PA",  amanda:{ year:2021, emoji:"🏛" } },
+  { n:"Philadelphia, PA",       lat:39.96, lng:-75.18,  t:"g", state:"PA",  amanda:{ year:2021, emoji:"🏛" } },
+  { n:"Washington D.C.",        lat:38.91, lng:-77.04,  t:"g", state:"DC",  amanda:{ year:2010, emoji:"🏛" } },
+  { n:"Raleigh, NC",            lat:35.78, lng:-78.64,  t:"g", state:"NC" },
+  { n:"Charleston, SC",         lat:32.78, lng:-79.93,  t:"g", state:"SC",  amanda:{ year:2021, emoji:"💒" } },
+  { n:"Portland, ME",           lat:43.66, lng:-70.26,  t:"g", state:"ME",  amanda:{ year:2025, emoji:"⛰️" } },
+
+  // LIGHT BLUE - Amanda
+  { n:"Los Angeles, CA",        lat:34.05, lng:-118.24, t:"a", state:"CA",  amanda:{ year:2010, emoji:"🎬" } },
+  { n:"Bend, OR",               lat:44.06, lng:-121.31, t:"a", state:"OR",  amanda:{ year:2021, emoji:"🌲🏔" } },
+  { n:"Colorado Springs, CO",   lat:38.83, lng:-104.82, t:"a", state:"CO",  amanda:{ year:1993, emoji:"⛰" } },
+  { n:"Buffalo, NY",            lat:42.89, lng:-78.87,  t:"a", state:"NY",  amanda:{ year:2010, emoji:"🗽" } },
+  { n:"Washington D.C.",        lat:38.91, lng:-77.04,  t:"a", state:"DC",  amanda:{ year:2010, emoji:"🏛" } },
+  { n:"Shreveport, LA",         lat:32.53, lng:-93.75,  t:"a", state:"LA",  amanda:{ year:2010, emoji:"🎺🎷🎭" } },
+  { n:"Wilmington, NC",         lat:34.23, lng:-77.94,  t:"a", state:"NC",  amanda:{ year:2023, emoji:"🌊" } },
+
+  // DARK BLUE - Cody
+  { n:"Baltimore, MD",          lat:39.29, lng:-76.61,  t:"a", state:"MD",  amanda:{ year:2010, emoji:"🦀" } },
+  { n:"Quantico, VA",           lat:38.52, lng:-77.30,  t:"a", state:"VA",  amanda:{ year:2010, emoji:"🏛" } },
+  { n:"Honolulu, HI",           lat:21.31, lng:-157.86, t:"a", state:"HI",  amanda:{ year:2019, emoji:"🌺" } },
+  { n:"Whistler, BC",           lat:50.12, lng:-122.95, t:"c", state:null },
+  { n:"Lake Tahoe, CA",         lat:39.09, lng:-120.03, t:"c", state:"CA" },
+  { n:"Portland, OR",           lat:45.52, lng:-122.68, t:"c", state:"OR" },
+  { n:"Reno, NV",               lat:39.53, lng:-119.81, t:"c", state:"NV" },
+  { n:"Salt Lake City, UT",     lat:40.76, lng:-111.89, t:"c", state:"UT" },
+  { n:"Jackson Hole, WY",       lat:43.48, lng:-110.76, t:"c", state:"WY" },
+  { n:"Des Moines, IA",         lat:41.59, lng:-93.62,  t:"c", state:"IA" },
+  { n:"Lake of the Ozarks, MO", lat:38.20, lng:-92.63,  t:"c", state:"MO" },
+  { n:"Granite Peak, WI",       lat:45.10, lng:-89.73,  t:"c", state:"WI",  amanda:{ year:2012, emoji:"🗻" } },
+  { n:"Crystal Mountain, WI",   lat:44.47, lng:-85.83,  t:"c", state:"WI" },
+  { n:"Dallas, TX",             lat:32.78, lng:-96.80,  t:"c", state:"TX" },
+
+  // WHITE - Wedding
+  { n:"Mazatlan, MX (Wedding)", lat:23.23, lng:-106.41, t:"w", state:null },
+
+  // RED - IU Natty
+  { n:"Miami, FL (IU Natty)",   lat:25.77, lng:-80.19,  t:"r", state:"FL" },
+];
+
+const roadTripNE = [
+  { name:"Bar Harbor, ME",       coords:[-68.20, 44.39] },
+  { name:"Camden, ME",           coords:[-69.06, 44.21] },
+  { name:"Portland, ME",         coords:[-70.26, 43.66] },
+  { name:"Portsmouth, NH",       coords:[-70.76, 43.07] },
+  { name:"Chatham, MA",          coords:[-69.96, 41.68] },
+  { name:"Provincetown, MA",     coords:[-70.19, 42.05] },
+  { name:"Martha's Vineyard, MA",coords:[-70.64, 41.38] },
+  { name:"Newport, RI",          coords:[-71.31, 41.49] },
+  { name:"New Haven, CT",        coords:[-72.92, 41.31] },
+  { name:"New York City, NY",    coords:[-74.01, 40.71] },
+];
+
+const roadTripCA = [
+  { name:"Napa Valley, CA",       coords:[-122.27, 38.50] },
+  { name:"Bay Area, CA",          coords:[-122.42, 37.77] },
+  { name:"Carmel-by-the-Sea, CA", coords:[-121.92, 36.55] },
+];
+
+const ALL_50 = [
+  "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA",
+  "HI","ID","IL","IN","IA","KS","KY","LA","ME","MD",
+  "MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
+  "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC",
+  "SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"
+];
+
+const STATE_NAMES = {
+  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",
+  CO:"Colorado",CT:"Connecticut",DE:"Delaware",FL:"Florida",GA:"Georgia",
+  HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",
+  KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
+  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",
+  MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
+  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",
+  OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",
+  SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",
+  VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming"
+};
+
+// Amanda's states: any pin with amanda data OR gold/light blue/red + road trip states + NJ (no pin)
+const amandaStates = new Set(["NJ"]); // NJ from her list, no pin but counted
+PINS.forEach(p => {
+  if (!p.state) return;
+  if (p.t === "g" || p.t === "a" || p.t === "r") amandaStates.add(p.state);
+  if (p.amanda) amandaStates.add(p.state); // dark blue pins where Amanda also visited
+});
+roadTripNE.forEach(s => { const st = s.name.match(/,\s([A-Z]{2})$/); if(st) amandaStates.add(st[1]); });
+amandaStates.delete("DC");
+
+const visited  = ALL_50.filter(s => amandaStates.has(s));
+const remaining = ALL_50.filter(s => !amandaStates.has(s));
+const pct = Math.round((visited.length / 50) * 100);
+
+document.getElementById("visited-count").textContent  = visited.length;
+document.getElementById("remaining-count").textContent = remaining.length;
+document.getElementById("pct").textContent            = pct + "%";
+document.getElementById("pct-label").textContent      = pct + "%";
+document.getElementById("progress-fill").style.width  = pct + "%";
+
+visited.sort().forEach(s => {
+  const d = document.createElement("div");
+  d.className = "state-tag visited";
+  d.textContent = STATE_NAMES[s];
+  document.getElementById("visited-list").appendChild(d);
+});
+remaining.sort().forEach(s => {
+  const d = document.createElement("div");
+  d.className = "state-tag remaining";
+  d.textContent = STATE_NAMES[s];
+  document.getElementById("remaining-list").appendChild(d);
+});
+
+// ---- MAP ----
+const COL = { g:"#F5C518", a:"#7EC8E3", c:"#1A3F72", w:"#FFFFFF", r:"#E03C31" };
+const STR = { g:"#B8900A", a:"#3A8FAA", c:"#0A1F40", w:"#888",    r:"#8B1A12" };
+
+const svg  = d3.select("#map-svg");
+const tip  = document.getElementById("tip");
+const tipName   = document.getElementById("tip-name");
+const tipAmanda = document.getElementById("tip-amanda");
+const rtTip     = document.getElementById("rt-tip");
+const rtTitle   = document.getElementById("rt-title");
+const rtStops   = document.getElementById("rt-stops");
+
+const proj = d3.geoAlbersUsa().scale(1050).translate([480, 295]);
+const path = d3.geoPath().projection(proj);
+
+function positionTip(el, evt) {
+  const w = el.offsetWidth || 220;
+  const vw = window.innerWidth;
+  let left = evt.clientX + 14;
+  if (left + w + 20 > vw) left = evt.clientX - w - 14;
+  el.style.left = Math.max(8, left) + "px";
+  el.style.top  = Math.max(8, evt.clientY - 60) + "px";
+}
+
+fetch("https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json")
+  .then(r => r.json())
+  .then(us => {
+    // Define diagonal stripe pattern for unvisited states
+    const defs = svg.append("defs");
+    defs.append("pattern")
+      .attr("id", "unvisited-pattern")
+      .attr("patternUnits", "userSpaceOnUse")
+      .attr("width", 7)
+      .attr("height", 7)
+      .attr("patternTransform", "rotate(45)")
+      .append("line")
+      .attr("x1", 0).attr("y1", 0)
+      .attr("x2", 0).attr("y2", 7)
+      .attr("stroke", "#cc2222")
+      .attr("stroke-width", 2)
+      .attr("stroke-dasharray", "2,3")
+      .attr("opacity", 0.85);
+
+    // Build visited state FIPS set for coloring
+    const fipsToState = {
+      "01":"AL","02":"AK","04":"AZ","05":"AR","06":"CA","08":"CO","09":"CT","10":"DE",
+      "12":"FL","13":"GA","15":"HI","16":"ID","17":"IL","18":"IN","19":"IA","20":"KS",
+      "21":"KY","22":"LA","23":"ME","24":"MD","25":"MA","26":"MI","27":"MN","28":"MS",
+      "29":"MO","30":"MT","31":"NE","32":"NV","33":"NH","34":"NJ","35":"NM","36":"NY",
+      "37":"NC","38":"ND","39":"OH","40":"OK","41":"OR","42":"PA","44":"RI","45":"SC",
+      "46":"SD","47":"TN","48":"TX","49":"UT","50":"VT","51":"VA","53":"WA","54":"WV",
+      "55":"WI","56":"WY"
+    };
+
+    const stateFeatures = topojson.feature(us, us.objects.states).features;
+
+    // Base fill — all states same dark color
+    svg.append("g").selectAll("path")
+      .data(stateFeatures)
+      .join("path")
+      .attr("d", path)
+      .attr("fill", "#2a2a2a")
+      .attr("stroke", "#555")
+      .attr("stroke-width", "0.5");
+
+    // Overlay pattern on unvisited states only
+    svg.append("g").selectAll("path")
+      .data(stateFeatures)
+      .join("path")
+      .attr("d", path)
+      .attr("fill", d => {
+        const abbr = fipsToState[d.id.toString().padStart(2,"0")];
+        return amandaStates.has(abbr) ? "none" : "url(#unvisited-pattern)";
+      })
+      .attr("stroke", "none")
+      .attr("pointer-events", "none");
+
+    svg.append("path")
+      .datum(topojson.mesh(us, us.objects.states, (a,b) => a !== b))
+      .attr("fill","none").attr("stroke","#666").attr("stroke-width","0.4")
+      .attr("d", path);
+
+    const lineGen = d3.line().x(d=>d[0]).y(d=>d[1]).curve(d3.curveCatmullRom.alpha(0.5));
+
+    // --- NE Road Trip line ---
+    const neCoords = roadTripNE.map(s => proj(s.coords)).filter(Boolean);
+    svg.append("path").datum(neCoords).attr("d", lineGen)
+      .attr("fill","none").attr("stroke","#FF6B35")
+      .attr("stroke-width", 2.5).attr("stroke-dasharray","6,4").attr("opacity",0.85);
+    svg.append("path").datum(neCoords).attr("d", lineGen)
+      .attr("fill","none").attr("stroke","transparent").attr("stroke-width",16)
+      .style("cursor","pointer")
+      .on("mousemove", evt => {
+        rtTitle.textContent = "🚗 New England Road Trip";
+        rtStops.innerHTML = roadTripNE.map((s,i) => `${i+1}. ${s.name}`).join("<br>");
+        rtTip.style.display = "block";
+        tip.style.display = "none";
+        positionTip(rtTip, evt);
+      })
+      .on("mouseleave", () => { rtTip.style.display = "none"; });
+
+    // --- CA Road Trip line ---
+    const caCoords = roadTripCA.map(s => proj(s.coords)).filter(Boolean);
+    svg.append("path").datum(caCoords).attr("d", lineGen)
+      .attr("fill","none").attr("stroke","#FF6B35")
+      .attr("stroke-width", 2.5).attr("stroke-dasharray","6,4").attr("opacity",0.85);
+    svg.append("path").datum(caCoords).attr("d", lineGen)
+      .attr("fill","none").attr("stroke","transparent").attr("stroke-width",16)
+      .style("cursor","pointer")
+      .on("mousemove", evt => {
+        rtTitle.textContent = "🚗 California Coast Road Trip";
+        rtStops.innerHTML = roadTripCA.map((s,i) => `${i+1}. ${s.name}`).join("<br>");
+        rtTip.style.display = "block";
+        tip.style.display = "none";
+        positionTip(rtTip, evt);
+      })
+      .on("mouseleave", () => { rtTip.style.display = "none"; });
+
+    // --- Pins ---
+    PINS.forEach(p => {
+      const c = proj([p.lng, p.lat]);
+      if (!c) return;
+      const [x, y] = c;
+      svg.append("circle")
+        .attr("cx", x).attr("cy", y)
+        .attr("r", p.t === "w" ? 7 : 6)
+        .attr("fill", COL[p.t])
+        .attr("stroke", STR[p.t])
+        .attr("stroke-width", p.t === "w" ? 2 : 1.5)
+        .style("cursor","pointer")
+        .on("mousemove", evt => {
+          tip.style.display = "block";
+          rtTip.style.display = "none";
+          tipName.textContent = p.n;
+          if (p.amanda) {
+            tipAmanda.textContent = `Amanda first visited: ${p.amanda.year} ${p.amanda.emoji}`;
+          } else {
+            tipAmanda.textContent = "";
+          }
+          positionTip(tip, evt);
+        })
+        .on("mouseleave", () => { tip.style.display = "none"; });
+    });
+  });
+</script>
+</body>
+</html>
